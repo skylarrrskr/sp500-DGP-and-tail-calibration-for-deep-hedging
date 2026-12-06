@@ -1,0 +1,2 @@
+# Standalone reader/export and NumPy-only inference. Verified: numpy 1.26.4 (Python 3.11) and numpy 2.3.5 (Python 3.12.8).
+numpy>=1.26.4,<3
