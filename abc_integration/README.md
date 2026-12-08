@@ -91,3 +91,18 @@ The resulting delivery package is self-contained. Recipients use only NumPy and 
 - Conditional volatility trajectories were not saved. Do not substitute trailing volatility for them.
 - Compatibility with Fan's hedging workflow is unresolved; see `docs/FAN_COMPATIBILITY_REQUIREMENTS.md`.
 - Never match by integer origin ID. Always match by origin date and cutoff.
+
+## Final six-mechanism delivery (2026-12-08)
+
+`final_generators.FinalDelivery(root)` reads the final team delivery. It covers 16 generator instances (A; B, C, S3-Dynamic, S4-5-Dynamic and S4-30-Dynamic, each with matched groups 101/202/303) at 159 thirty-day origins, with 10,000 complete paths each.
+
+It returns:
+- Leyan's calibration arrays;
+- origin-known market information and ex-post outcomes, kept separate;
+- complete daily paths `[10000, 30]` rebuilt from frozen ordered row maps;
+- prices `[10000, 31]` for an explicit P0;
+- per-row provenance.
+
+`reproduce/` documents and reproduces the frozen S3 and S4 weight algorithms. Ordinary loading does not need it.
+
+See `docs/FINAL_SIX_GENERATOR_DELIVERY.md` and `package_docs/final_delivery/`. The data are supplied separately and are never committed.
