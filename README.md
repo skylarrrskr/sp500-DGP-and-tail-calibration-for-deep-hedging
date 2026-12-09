@@ -1,46 +1,79 @@
-# Tail Calibration
+# CSCD92 S&P 500 market generation, tail calibration, and hedging
 
-For our CSCD92 project, we build on Fan's deep hedging work. We want to see if one adjustment for calm markets and another for volatile markets can improve forecasts of very low returns. Our first test uses Fan's Heston simulator. Our main test uses S&P 500 forecasts.
+Siyu's generators simulate possible S&P 500 paths. Leyan's calibration tests whether adjusting the spread of those forecasts improves the 5% downside estimate for 30-trading-day log returns. A single-contract case study uses Fan's fixed hedging policy to compare the P&L forecasts from original and calibrated C101 paths with the realized replay.
 
-Buehler et al. use Heston paths to test hedges. We use the Heston setup to check forecasts first. The idea of treating the mean and spread separately comes from Quant GANs. [Deep Hedging](https://doi.org/10.1080/14697688.2019.1571683) and [Quant GANs](https://arxiv.org/abs/1907.06673).
+## Market generators
 
-## Main experiment on the S&P 500
-
-Siyu compares three models for generating return paths. We use the selected model for all three calibration methods.
-
-| Model | What it uses |
+| Generator | How it produces forecasts |
 | --- | --- |
-| A | GJR-GARCH with Student-t shocks |
-| B | Model A's mean and a neural model for volatility |
-| C | Neural models for both the mean and volatility |
+| A | GJR-GARCH with Student-t shocks. The same A forecast is used in all rounds. |
+| B | Neural conditional-volatility generator. |
+| C | Neural conditional-mean and conditional-volatility generator. |
+| S3-Dynamic | Mixes A, B, and C using inverse average five-day Energy Scores from completed forecasts. |
+| S4-5-Dynamic | Chooses mixture weights by minimizing the historical Energy Score of five-day daily-return vectors. |
+| S4-30-Dynamic | Chooses mixture weights by minimizing the historical Energy Score of cumulative returns at days 5, 10, 15, 20, 25, and 30. This is S in the final calibration. |
 
-1. On each forecast date, use data available that day to simulate 1,000 paths for the next 30 trading days. Save the date, split, simulated 30-day cumulative log returns, the actual 30-day cumulative log return, and volatility over the past 20 trading days. Use decimal returns throughout.
-2. Use earlier dates for development and later dates for testing. Keep each 30-day outcome window inside its split. Group the dates by their past 20-day volatility. Our code uses the 75th percentile on the development set as the default cutoff. Keep the cutoff and scales fixed for the test.
-3. Compare the original forecast, one scale for all dates, and a separate scale for each group. Try 0.8, 1.0, 1.2, and 1.5 on the development set. Each scale changes how far the 5% quantile is from the forecast mean. Choose the scale with the lowest 5% pinball loss.
-4. Score all three methods on the same held-out dates. Report the number of dates, the 5% pinball loss, and how often the actual return falls below the predicted 5% quantile.
+The frozen delivery has 16 generator instances across 159 common 30-trading-day forecast dates, with 10,000 complete paths per instance and date. Each seed round (101, 202, or 303) pairs B and C with the corresponding mixtures. The three rounds share the same realized market history. Each mixture path is taken whole from one base generator using the frozen path map.
 
-We hope the two scales help when the model gets the spread of returns wrong in different ways across the two groups. We look for lower pinball loss than both baselines and breach rates closer to 5%. If the results are similar or worse, we report that too. The S&P 500 test is pending. A replay with Fan's saved hedge is an optional follow-up.
+The delivery provides simulated cumulative returns, realized cumulative returns, and trailing 20-day historical volatility. The trailing volatility uses the 20 observed daily log returns through the forecast date, in daily units with `ddof=0`. Each realized 30-day return becomes available at the end of its target window. To inspect one instance, use Siyu's NumPy reader and the matching files from the team delivery. [Final generator README](https://github.com/skylarrrskr/tail-calibration/blob/siyu/abc_integration/package_docs/final_delivery/README.md) · [FinalDelivery reader](https://github.com/skylarrrskr/tail-calibration/blob/siyu/abc_integration/final_generators.py) · [Data dictionary](https://github.com/skylarrrskr/tail-calibration/blob/siyu/abc_integration/package_docs/final_delivery/DATA_DICTIONARY.md)
 
-## Heston pilot
+## Tail calibration and evaluation
 
-We simulated one 10,000-day Heston history and trained a small model to forecast the next day. The model uses the simulator's current variance. We fitted the scales on one set of starting variance values and tested them on another. The variance cutoff was 0.04.
+For A, B, and C, fit the spread multipliers by minimizing 5% pinball loss on 76 fitting dates. The rolling validation within Fit selects how much of the fitted adjustment to apply. The calibration preserves the simulated mean and scales the deviations around it. The fixed version uses one multiplier per forecast series. The grouped version uses trailing volatility to choose the multiplier. The fitted grouped and fixed rules coincide for A, B, and C in this evaluation.
 
-The global scale was 1.0, so its results match the original forecast. The group scales were 0.8 for ordinary variance and 1.2 for high variance. Each group had four test states with 1,000 Heston draws per state.
+For S4-30-Dynamic, the fixed comparison uses an average of the ABC multipliers weighted by S's component shares in Fit. The grouped comparison applies the matching ABC multiplier to each path according to its source, scaling around that component's mean within the mixture. The evaluator then recomputes the mixture's 5% quantile.
 
-| Variance group | Original pinball loss | Group pinball loss | Original breaches | Group breaches |
-| --- | ---: | ---: | ---: | ---: |
-| Ordinary | 0.000995 | 0.000892 | 60 / 4,000 | 126 / 4,000 |
-| High | 0.001997 | 0.001849 | 417 / 4,000 | 290 / 4,000 |
+Compare original, fixed, and grouped forecasts for A, B, C, and S4-30-Dynamic on the same 76 evaluation dates in each seed round. Report 5% pinball loss and how often the realized return falls below the forecast quantile. The generator models and the calibration analysis use development-period data, and the 30-day target windows overlap. The seed rounds show how results vary with the fitted generators on a shared market history.
 
-Group calibration lowered pinball loss by about 10.4% in ordinary states and 7.4% in high-variance states. Breach rates moved toward 5% in both groups. They were 3.15% and 7.25% after calibration.
+B has the lowest calibrated pinball loss in all three seed rounds. S4-30-Dynamic's component calibration improves on its original forecasts in all three rounds and gives scores close to the fixed component-average comparison.
 
-This is a one-day pilot at selected states. The earlier rolling Heston protocol uses 949 training days, 238 validation days, and 30 test days. It uses inputs from the price history and saves the true Heston variance for evaluation. It calls for CRPS and 5% quantile loss at 1, 5, and 30 days.
+## Run the final comparison
 
-## Run the Heston pilot
+Use Python 3.13 with `uv` from the repository root. Place the course team's access-controlled input files at the following local paths.
 
-The simulator comes from `sec53_theoretical/market.py` in [Fan's repository](https://github.com/TheAnthology/tail-aware-deep-hedging/tree/d41748862745a4b435e0d7e964a86a854bf194be). In PowerShell, replace the example path with the folder that contains your local `sec53_theoretical` directory. Then run these commands from this project folder.
+| Input | Local path |
+| --- | --- |
+| A, B, and C forecast arrays | `data/CSCD92_ABCS_Team_Handoff/01_Tail_Calibration_Data/02_full_abc_origins_208/` |
+| Final S4-30 delivery and its component forecasts | `data/CSCD92_Final_Market_Generators_20261208/` with `02_Tail_Calibration_Data/` and `07_Manifests/delivery_manifest.csv` |
+| Fan hedge archive, historical inputs, and C101 daily paths for the case study | `data/fan_origin_071/` |
+
+Fit the ABC scales on the 76 eligible fitting dates and save the earlier joint fit used for the S benchmarks. The evaluator uses the ABC scales for S component calibration and for the fixed scale weighted by S's fitting-period composition.
 
 ```powershell
-$env:PYTHONPATH = 'C:\path\to\tail-aware-deep-hedging'
-uv run --python 3.13 --with-requirements requirements.txt python -m dgp.heston_history
+$tailABC = "data\CSCD92_ABCS_Team_Handoff\01_Tail_Calibration_Data\02_full_abc_origins_208"
+$tailS = "data\CSCD92_Final_Market_Generators_20261208"
+$tailABCParams = "runs\abc_fit_76_rolling\parameters.json"
+$tailSParams = "runs\final_market_generators\fit_only_tradeoff\parameters.json"
+
+uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.fit_tail_calibrator $tailABC $tailABCParams --abc-rolling-fit-dates 76
+uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.fit_tail_calibrator $tailS $tailSParams --balance-seeds
+uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailS $tailSParams --abc-data-dir $tailABC --s-component-parameters $tailABCParams --abcs-report-dir "runs\abcs_report_figures"
 ```
+
+The combined figures show pinball loss, breach rates, and forecast quantiles alongside realized returns by seed round. The individual score tables can be saved with the following commands.
+
+```powershell
+uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailABC $tailABCParams --scores-csv "runs\abc_fit_76_rolling\scores.csv"
+uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailS $tailSParams --s-component-parameters $tailABCParams --scores-csv "runs\s4_30_component_calibration\scores.csv"
+```
+
+## Reproduce the C101 case study
+
+The replay uses the saved ABC parameters and files from the team share. Place `development_949.csv`, C101's `origin_133.npz`, `origin_071_verification.json`, `origin_071_daily_inputs.csv`, and `02_SP500_30D_Legacy_Simpler_300.zip` in `data/fan_origin_071/`.
+
+```powershell
+uv run --python 3.13 --with-requirements requirements.txt --with tensorflow==2.21.0 --with scipy==1.17.0 python -B -m dgp.fan_integration
+```
+
+The case study saves a CSV, PDF, and PNG in `runs/fan_071_abc/`. It checks the reconstructed P&L against the archived replay, then scores the original and calibrated P&L forecasts against the same realized outcome. The calibrated paths give a smaller absolute median P&L error and lower 5% pinball loss for this contract.
+
+## Source files
+
+| File | Purpose |
+| --- | --- |
+| [`tail_calibrator.py`](dgp/tail_calibrator.py) | Loads forecasts, aligns dates, and defines the calibration and loss functions. |
+| [`fit_tail_calibrator.py`](dgp/fit_tail_calibrator.py) | Fits the scales and saves the parameters. |
+| [`evaluate_tail_calibrator.py`](dgp/evaluate_tail_calibrator.py) | Scores the forecasts and produces the comparison figures. |
+| [`fan_integration.py`](dgp/fan_integration.py) | Replays the fixed hedge on the original, calibrated, and realized paths. |
+
+Keep the team inputs in the local `data/` folder and the fitted parameters and outputs in `runs/`.

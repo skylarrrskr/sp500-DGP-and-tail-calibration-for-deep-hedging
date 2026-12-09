@@ -1,2 +1,2 @@
 numpy==2.3.5
-tensorflow==2.21.0
+matplotlib==3.10.8
