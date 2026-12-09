@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from dgp.tail_calibrator import ABC_ROLLING_METHOD, CALIBRATION_METHOD, TAIL_LEVEL, pinball_loss, scale_around_mean
+from tail_calibration.tail_calibrator import ABC_ROLLING_METHOD, CALIBRATION_METHOD, TAIL_LEVEL, pinball_loss, scale_around_mean
 
 
 # Pin the inputs for the single approved development-period window.
