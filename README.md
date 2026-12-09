@@ -45,16 +45,16 @@ $tailS = "data\CSCD92_Final_Market_Generators_20261208"
 $tailABCParams = "runs\abc_fit_76_rolling\parameters.json"
 $tailSParams = "runs\final_market_generators\fit_only_tradeoff\parameters.json"
 
-uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.fit_tail_calibrator $tailABC $tailABCParams --abc-rolling-fit-dates 76
-uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.fit_tail_calibrator $tailS $tailSParams --balance-seeds
-uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailS $tailSParams --abc-data-dir $tailABC --s-component-parameters $tailABCParams --abcs-report-dir "runs\abcs_report_figures"
+uv run --python 3.13 --with-requirements requirements.txt python -B -m tail_calibration.fit_tail_calibrator $tailABC $tailABCParams --abc-rolling-fit-dates 76
+uv run --python 3.13 --with-requirements requirements.txt python -B -m tail_calibration.fit_tail_calibrator $tailS $tailSParams --balance-seeds
+uv run --python 3.13 --with-requirements requirements.txt python -B -m tail_calibration.evaluate_tail_calibrator $tailS $tailSParams --abc-data-dir $tailABC --s-component-parameters $tailABCParams --abcs-report-dir "runs\abcs_report_figures"
 ```
 
 The combined figures show pinball loss, breach rates, and forecast quantiles alongside realized returns by seed round. The individual score tables can be saved with the following commands.
 
 ```powershell
-uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailABC $tailABCParams --scores-csv "runs\abc_fit_76_rolling\scores.csv"
-uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evaluate_tail_calibrator $tailS $tailSParams --s-component-parameters $tailABCParams --scores-csv "runs\s4_30_component_calibration\scores.csv"
+uv run --python 3.13 --with-requirements requirements.txt python -B -m tail_calibration.evaluate_tail_calibrator $tailABC $tailABCParams --scores-csv "runs\abc_fit_76_rolling\scores.csv"
+uv run --python 3.13 --with-requirements requirements.txt python -B -m tail_calibration.evaluate_tail_calibrator $tailS $tailSParams --s-component-parameters $tailABCParams --scores-csv "runs\s4_30_component_calibration\scores.csv"
 ```
 
 ## Reproduce the C101 case study
@@ -62,7 +62,7 @@ uv run --python 3.13 --with-requirements requirements.txt python -B -m dgp.evalu
 The replay uses the saved ABC parameters and files from the team share. Place `development_949.csv`, C101's `origin_133.npz`, `origin_071_verification.json`, `origin_071_daily_inputs.csv`, and `02_SP500_30D_Legacy_Simpler_300.zip` in `data/fan_origin_071/`.
 
 ```powershell
-uv run --python 3.13 --with-requirements requirements.txt --with tensorflow==2.21.0 --with scipy==1.17.0 python -B -m dgp.fan_integration
+uv run --python 3.13 --with-requirements requirements.txt --with tensorflow==2.21.0 --with scipy==1.17.0 python -B -m tail_calibration.fan_integration
 ```
 
 The case study saves a CSV, PDF, and PNG in `runs/fan_071_abc/`. It checks the reconstructed P&L against the archived replay, then scores the original and calibrated P&L forecasts against the same realized outcome. The calibrated paths give a smaller absolute median P&L error and lower 5% pinball loss for this contract.
@@ -71,9 +71,9 @@ The case study saves a CSV, PDF, and PNG in `runs/fan_071_abc/`. It checks the r
 
 | File | Purpose |
 | --- | --- |
-| [`tail_calibrator.py`](dgp/tail_calibrator.py) | Loads forecasts, aligns dates, and defines the calibration and loss functions. |
-| [`fit_tail_calibrator.py`](dgp/fit_tail_calibrator.py) | Fits the scales and saves the parameters. |
-| [`evaluate_tail_calibrator.py`](dgp/evaluate_tail_calibrator.py) | Scores the forecasts and produces the comparison figures. |
-| [`fan_integration.py`](dgp/fan_integration.py) | Replays the fixed hedge on the original, calibrated, and realized paths. |
+| [`tail_calibrator.py`](tail_calibration/tail_calibrator.py) | Loads forecasts, aligns dates, and defines the calibration and loss functions. |
+| [`fit_tail_calibrator.py`](tail_calibration/fit_tail_calibrator.py) | Fits the scales and saves the parameters. |
+| [`evaluate_tail_calibrator.py`](tail_calibration/evaluate_tail_calibrator.py) | Scores the forecasts and produces the comparison figures. |
+| [`fan_integration.py`](tail_calibration/fan_integration.py) | Replays the fixed hedge on the original, calibrated, and realized paths. |
 
 Keep the team inputs in the local `data/` folder and the fitted parameters and outputs in `runs/`.

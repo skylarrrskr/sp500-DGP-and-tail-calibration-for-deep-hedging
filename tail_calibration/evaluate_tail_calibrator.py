@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from dgp.tail_calibrator import (
+from tail_calibration.tail_calibrator import (
     ABC_CONTINUOUS_METHOD,
     ABC_ROLLING_METHOD,
     BALANCED_METHOD,
